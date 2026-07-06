@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم الرقابة الأبوية | Parental Control Dashboard</title>
+    <!-- Cairo Google Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Leaflet.js Map CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Socket.io -->
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="brand">
+                <i data-lucide="shield-check" class="brand-icon"></i>
+                <h2>حماية الأبناء</h2>
+            </div>
+            
+            <div class="connection-status" id="connection-status">
+                <span class="status-dot offline" id="status-dot"></span>
+                <span class="status-text" id="status-text">غير متصل بهاتف الابن</span>
+            </div>
+
+            <!-- Device Stats Overview in Sidebar -->
+            <div class="sidebar-stats">
+                <div class="stat-item">
+                    <i data-lucide="battery" id="battery-icon"></i>
+                    <div>
+                        <p class="stat-label">البطارية</p>
+                        <p class="stat-val" id="stat-battery">--%</p>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <i data-lucide="lock" id="lock-icon"></i>
+                    <div>
+                        <p class="stat-label">حالة القفل</p>
+                        <p class="stat-val" id="stat-lock">مفتوح</p>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <i data-lucide="eye" id="visibility-icon"></i>
+                    <div>
+                        <p class="stat-label">أيقونة التطبيق</p>
+                        <p class="stat-val" id="stat-visibility">مرئية</p>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-btn active" data-tab="overview">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>نظرة عامة</span>
+                </button>
+                <button class="nav-btn" data-tab="screen">
+                    <i data-lucide="monitor-play"></i>
+                    <span>بث الشاشة مباشر</span>
+                </button>
+                <button class="nav-btn" data-tab="camera">
+                    <i data-lucide="camera"></i>
+                    <span>فتح الكاميرا واللقطات</span>
+                </button>
+                <button class="nav-btn" data-tab="files">
+                    <i data-lucide="folder-tree"></i>
+                    <span>متصفح الملفات</span>
+                </button>
+                <button class="nav-btn" data-tab="controls">
+                    <i data-lucide="sliders"></i>
+                    <span>أدوات التحكم والقفل</span>
+                </button>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <p>مُعرف الغرفة: <span id="room-id-display">default-room</span></p>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <header class="main-header">
+                <h1 id="page-title">لوحة المراقبة العامة</h1>
+                <div class="header-actions">
+                    <button class="btn btn-secondary" id="btn-reconnect">
+                        <i data-lucide="refresh-cw"></i> إتصال مباشر
+                    </button>
+                </div>
+            </header>
+
+            <!-- Tab Content: Overview -->
+            <section class="tab-content active" id="tab-overview">
+                <div class="overview-grid">
+                    <!-- Status Cards -->
+                    <div class="dashboard-card status-card">
+                        <div class="card-icon-wrapper blue">
+                            <i data-lucide="smartphone"></i>
+                        </div>
+                        <div class="card-details">
+                            <h3>حالة الجهاز</h3>
+                            <p class="card-large-text" id="overview-connection">جاري فحص الاتصال...</p>
+                        </div>
+                    </div>
+                    
+                    <div class="dashboard-card status-card">
+                        <div class="card-icon-wrapper green">
+                            <i data-lucide="battery-charging" id="overview-battery-icon"></i>
+                        </div>
+                        <div class="card-details">
+                            <h3>شحن البطارية</h3>
+                            <p class="card-large-text" id="overview-battery-pct">--%</p>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-card status-card">
+                        <div class="card-icon-wrapper red">
+                            <i data-lucide="shield-alert" id="overview-lock-icon"></i>
+                        </div>
+                        <div class="card-details">
+                            <h3>حالة القفل</h3>
+                            <p class="card-large-text" id="overview-lock-status">مفتوح</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- GPS Location Mapping -->
+                <div class="dashboard-card location-card">
+                    <div class="card-header">
+                        <h3><i data-lucide="map-pin"></i> موقع هاتف الابن الحالي</h3>
+                        <span class="location-coords" id="location-coords">خط العرض: --, خط الطول: --</span>
+                    </div>
+                    <div id="map" class="map-container"></div>
+                </div>
+            </section>
+
+            <!-- Tab Content: Screen Stream -->
+            <section class="tab-content" id="tab-screen">
+                <div class="dashboard-card stream-card">
+                    <div class="stream-header">
+                        <div class="stream-title">
+                            <span class="pulse-icon red-pulse" id="screen-pulse" style="display:none;"></span>
+                            <h3>بث الشاشة في الوقت الفعلي</h3>
+                        </div>
+                        <button class="btn btn-primary" id="btn-toggle-screen">
+                            <i data-lucide="play"></i> بدء بث شاشة الابن
+                        </button>
+                    </div>
+                    <div class="screen-container">
+                        <div class="stream-placeholder" id="screen-placeholder">
+                            <i data-lucide="monitor" class="placeholder-icon"></i>
+                            <p>البث متوقف. اضغط على الزر بالأعلى لبدء العرض من شاشة هاتف الابن.</p>
+                        </div>
+                        <img id="screen-stream-img" class="stream-image" style="display:none;" alt="Screen Stream">
+                        <video id="screen-video" autoplay playsinline style="display:none;"></video>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab Content: Camera -->
+            <section class="tab-content" id="tab-camera">
+                <div class="camera-layout">
+                    <div class="dashboard-card stream-card camera-view">
+                        <div class="stream-header">
+                            <div class="stream-title">
+                                <span class="pulse-icon red-pulse" id="camera-pulse" style="display:none;"></span>
+                                <h3>نافذة الكاميرا المباشرة</h3>
+                            </div>
+                            <div class="camera-controls">
+                                <select id="camera-select" class="select-input">
+                                    <option value="front">الكاميرا الأمامية</option>
+                                    <option value="back">الكاميرا الخلفية</option>
+                                </select>
+                                <button class="btn btn-primary" id="btn-toggle-camera">
+                                    <i data-lucide="video"></i> تشغيل الكاميرا
+                                </button>
+                                <button class="btn btn-secondary" id="btn-capture-snapshot" disabled>
+                                    <i data-lucide="camera"></i> لقطة فورية
+                                </button>
+                            </div>
+                        </div>
+                        <div class="screen-container">
+                            <div class="stream-placeholder" id="camera-placeholder">
+                                <i data-lucide="camera-off" class="placeholder-icon"></i>
+                                <p>الكاميرا مغلقة حالياً. اختر الكاميرا المناسبة واضغط على تشغيل.</p>
+                            </div>
+                            <img id="camera-stream-img" class="stream-image" style="display:none;" alt="Camera Stream">
+                            <video id="camera-video" autoplay playsinline style="display:none;"></video>
+                        </div>
+                    </div>
+
+                    <!-- Snapshot Gallery -->
+                    <div class="dashboard-card snapshot-gallery">
+                        <div class="card-header">
+                            <h3><i data-lucide="image"></i> اللقطات المحفوظة</h3>
+                        </div>
+                        <div class="gallery-grid" id="snapshot-gallery-grid">
+                            <!-- Populated by JavaScript -->
+                            <div class="empty-gallery" id="empty-gallery">
+                                <i data-lucide="images"></i>
+                                <p>لم يتم التقاط صور حتى الآن.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab Content: File Explorer -->
+            <section class="tab-content" id="tab-files">
+                <div class="dashboard-card files-card">
+                    <div class="files-header">
+                        <div class="navigation-bar">
+                            <button class="btn-nav" id="btn-file-back" disabled><i data-lucide="chevron-right"></i> رجوع</button>
+                            <span class="current-path" id="current-path">/storage/emulated/0</span>
+                        </div>
+                        <button class="btn btn-secondary btn-sm" id="btn-refresh-files">
+                            <i data-lucide="refresh-cw"></i> تحديث
+                        </button>
+                    </div>
+                    
+                    <div class="files-table-container">
+                        <table class="files-table">
+                            <thead>
+                                <tr>
+                                    <th>الاسم</th>
+                                    <th>النوع</th>
+                                    <th>الحجم</th>
+                                    <th>آخر تعديل</th>
+                                    <th>الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="files-list">
+                                <!-- Populated dynamically by JS -->
+                                <tr>
+                                    <td colspan="5" class="table-loading">جاري جلب الملفات... يرجى التأكد من اتصال الهاتف.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab Content: System Controls -->
+            <section class="tab-content" id="tab-controls">
+                <div class="controls-grid">
+                    <!-- Screen Lock Card -->
+                    <div class="dashboard-card control-card">
+                        <div class="control-header">
+                            <div class="control-title">
+                                <i data-lucide="shield-alert" class="icon-danger"></i>
+                                <div>
+                                    <h3>قفل هاتف الابن بالكامل</h3>
+                                    <p>سيقوم بتعطيل الهاتف وعرض شاشة قفل غير قابلة للتخطي.</p>
+                                </div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="switch-lock">
+                                <span class="slider round"></span>
+                            </label>
+                        </div>
+                        <div class="control-body">
+                            <div class="lock-status-indicator locked" id="lock-indicator-block" style="display:none;">
+                                <i data-lucide="lock-keyhole"></i>
+                                <span>تم قفل الهاتف الآن</span>
+                            </div>
+                            <div class="lock-status-indicator unlocked" id="unlock-indicator-block">
+                                <i data-lucide="lock-keyhole-open"></i>
+                                <span>الهاتف مفتوح ويعمل بشكل طبيعي</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- App Visibility Card -->
+                    <div class="dashboard-card control-card">
+                        <div class="control-header">
+                            <div class="control-title">
+                                <i data-lucide="eye-off" class="icon-warning"></i>
+                                <div>
+                                    <h3>إخفاء أيقونة التطبيق</h3>
+                                    <p>إخفاء أيقونة الرقابة الأبوية من قائمة التطبيقات (Stealth Mode).</p>
+                                </div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="switch-visibility">
+                                <span class="slider round"></span>
+                            </label>
+                        </div>
+                        <div class="control-body">
+                            <div class="status-box hidden-app" id="app-hidden-block" style="display:none;">
+                                <i data-lucide="ghost"></i>
+                                <span>التطبيق مخفي الآن على الهاتف (تخفي كامل)</span>
+                            </div>
+                            <div class="status-box visible-app" id="app-visible-block">
+                                <i data-lucide="eye"></i>
+                                <span>أيقونة التطبيق ظاهرة في قائمة التطبيقات</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Additional Information & Guidelines -->
+                    <div class="dashboard-card control-card info-card">
+                        <h3><i data-lucide="info"></i> إرشادات الرقابة والأمان</h3>
+                        <ul>
+                            <li>يُرجى عدم إلغاء الصلاحيات من هاتف الابن لضمان استمرارية الاتصال.</li>
+                            <li>مشاركة الكاميرا والشاشة تعتمد على جودة الإنترنت وسرعة الاتصال المحلي.</li>
+                            <li>قفل الهاتف يعمل بشكل فوري عبر تقنية WebSockets بمجرد تفعيل الخيار أعلاه.</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Script Entry -->
+    <script src="app.js"></script>
+</body>
+</html>

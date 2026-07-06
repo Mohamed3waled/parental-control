@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محاكي هاتف الابن | Child Device Simulator</title>
+    <!-- Cairo Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Socket.io -->
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+    <style>
+        :root {
+            --phone-bg: #090d16;
+            --phone-bezel: #1e253b;
+            --screen-bg: #111827;
+            --accent-blue: #3b82f6;
+            --accent-red: #ef4444;
+            --accent-green: #10b981;
+            --text-color: #f3f4f6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Cairo', sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at center, #1e1b4b 0%, #09090b 100%);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .simulator-layout {
+            display: flex;
+            gap: 40px;
+            align-items: flex-start;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .simulator-layout {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+
+        /* Phone Mockup Frame */
+        .phone-frame {
+            width: 340px;
+            height: 680px;
+            background: var(--phone-bezel);
+            border-radius: 40px;
+            padding: 12px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7),
+                        0 0 20px rgba(59, 130, 246, 0.15);
+            border: 4px solid #334155;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        /* Phone Camera & Speaker Notch */
+        .phone-notch {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 110px;
+            height: 24px;
+            background: #000;
+            border-radius: 20px;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding: 0 10px;
+        }
+
+        .notch-camera {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #1e293b;
+            box-shadow: inset 0 0 3px blue;
+        }
+
+        .notch-speaker {
+            width: 40px;
+            height: 4px;
+            border-radius: 2px;
+            background: #334155;
+        }
+
+        /* Phone Screen */
+        .phone-screen {
+            width: 100%;
+            height: 100%;
+            background: var(--screen-bg);
+            border-radius: 30px;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            border: 2px solid #000;
+        }
+
+        /* Phone Status Bar */
+        .status-bar {
+            height: 40px;
+            padding: 10px 24px 0 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 700;
+            z-index: 90;
+            color: #9ca3af;
+        }
+
+        .status-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-right i {
+            width: 12px;
+            height: 12px;
+        }
+
+        /* Phone Screen Content */
+        .screen-content {
+            flex-grow: 1;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+        }
+
+        /* App Drawer Icons (Grid) */
+        .app-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px 12px;
+            margin-top: 15px;
+        }
+
+        .app-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .app-icon:active {
+            transform: scale(0.9);
+        }
+
+        .app-icon-img {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+        }
+
+        .app-icon-img.system { background: linear-gradient(135deg, #10b981, #059669); }
+        .app-icon-img.social { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+        .app-icon-img.games { background: linear-gradient(135deg, #f59e0b, #d97706); }
+        .app-icon-img.agent {
+            background: linear-gradient(135deg, #6366f1, #4f46e5);
+            border: 2px solid rgba(255,255,255,0.4);
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+        }
+
+        .app-icon span {
+            font-size: 10px;
+            font-weight: 600;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            width: 100%;
+        }
+
+        /* Simulator Controls Panel */
+        .simulator-controls {
+            flex-grow: 1;
+            background: rgba(30, 41, 59, 0.45);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 20px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .simulator-controls h2 {
+            font-size: 18px;
+            font-weight: 800;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            padding-bottom: 10px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-group label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #9ca3af;
+        }
+
+        .range-slider {
+            width: 100%;
+            cursor: pointer;
+            accent-color: var(--accent-blue);
+        }
+
+        .stats-display {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        /* Fullscreen Screen Lock Overlay */
+        .lock-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(15, 10, 20, 0.98);
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            padding: 30px;
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        .lock-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .lock-overlay-icon {
+            width: 72px;
+            height: 72px;
+            color: var(--accent-red);
+            filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.4));
+            animation: lockShake 1.5s infinite alternate;
+        }
+
+        @keyframes lockShake {
+            0% { transform: rotate(-5deg) scale(1); }
+            50% { transform: rotate(5deg) scale(1.1); }
+            100% { transform: rotate(-5deg) scale(1); }
+        }
+
+        .lock-overlay h2 {
+            font-size: 18px;
+            font-weight: 800;
+            color: #f3f4f6;
+        }
+
+        .lock-overlay p {
+            font-size: 12px;
+            color: #9ca3af;
+            line-height: 1.6;
+        }
+
+        /* Activity Indicator Banner */
+        .activity-banner {
+            position: absolute;
+            top: 45px;
+            left: 16px;
+            right: 16px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 10px;
+            font-weight: 700;
+            z-index: 80;
+        }
+
+        .indicator-pulse {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-red);
+            animation: indicatorPulse 1s infinite alternate;
+        }
+
+        @keyframes indicatorPulse {
+            from { opacity: 0.3; }
+            to { opacity: 1; }
+        }
+
+        /* Web Cam / Screen streaming hidden video */
+        #hidden-video {
+            display: none;
+        }
+
+        /* Info alerts */
+        .info-alert {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            color: #93c5fd;
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 11px;
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+        }
+
+        .info-alert i {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="simulator-layout">
+        <!-- Phone Frame Mockup -->
+        <div class="phone-frame">
+            <!-- Bezel Notch -->
+            <div class="phone-notch">
+                <div class="notch-speaker"></div>
+                <div class="notch-camera"></div>
+            </div>
+
+            <!-- Inside Screen Container -->
+            <div class="phone-screen">
+                <!-- Status Bar -->
+                <div class="status-bar">
+                    <div class="status-left">
+                        <span id="phone-clock">10:00</span>
+                    </div>
+                    <div class="status-right">
+                        <i data-lucide="wifi"></i>
+                        <span id="phone-battery-status">100%</span>
+                        <i data-lucide="battery" id="phone-battery-icon"></i>
+                    </div>
+                </div>
+
+                <!-- Screen Contents -->
+                <div class="screen-content" id="screen-content">
+                    <!-- Stream Indicators (Invisible initially) -->
+                    <div class="activity-banner" id="activity-camera-banner" style="display:none;">
+                        <span class="indicator-pulse" style="background-color: var(--accent-red);"></span>
+                        <span>يتم الآن بث الكاميرا للأب...</span>
+                    </div>
+                    <div class="activity-banner" id="activity-screen-banner" style="display:none; top: 80px;">
+                        <span class="indicator-pulse" style="background-color: var(--accent-blue);"></span>
+                        <span>يتم الآن بث الشاشة للأب...</span>
+                    </div>
+
+                    <!-- App Drawer Container -->
+                    <div class="app-grid">
+                        <div class="app-icon">
+                            <div class="app-icon-img system"><i data-lucide="phone"></i></div>
+                            <span>الهاتف</span>
+                        </div>
+                        <div class="app-icon">
+                            <div class="app-icon-img system"><i data-lucide="message-square"></i></div>
+                            <span>الرسائل</span>
+                        </div>
+                        <div class="app-icon">
+                            <div class="app-icon-img social"><i data-lucide="chrome"></i></div>
+                            <span>المتصفح</span>
+                        </div>
+                        <div class="app-icon">
+                            <div class="app-icon-img social"><i data-lucide="youtube"></i></div>
+                            <span>يوتيوب</span>
+                        </div>
+                        <div class="app-icon">
+                            <div class="app-icon-img games"><i data-lucide="gamepad-2"></i></div>
+                            <span>العاب</span>
+                        </div>
+                        
+                        <!-- Parent Control App Icon (Target of Stealth mode) -->
+                        <div class="app-icon" id="parental-control-app-icon">
+                            <div class="app-icon-img agent"><i data-lucide="shield-check"></i></div>
+                            <span>تطبيق المراقبة</span>
+                        </div>
+                    </div>
+
+                    <div style="font-size:10px; color:#9ca3af; text-align:center; margin-bottom: 10px;">
+                        اسحب أو تحكم بالإعدادات من لوحة التحكم الجانبية لتحديث الحالات تلقائياً.
+                    </div>
+                </div>
+
+                <!-- Locked Screen Overlay -->
+                <div class="lock-overlay" id="lock-overlay">
+                    <i data-lucide="lock" class="lock-overlay-icon"></i>
+                    <h2>تم قفل الهاتف بواسطة الأب</h2>
+                    <p>تم قفل هذا الهاتف مؤقتاً لدواعي الحماية الأبوية. يرجى التواصل مع والدك لفتح القفل.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Simulator Configuration Tools (Side Panel) -->
+        <div class="simulator-controls">
+            <h2>لوحة تحكم المحاكي (للإختبار)</h2>
+            <div class="info-alert">
+                <i data-lucide="info"></i>
+                <p>تستخدم هذه اللوحة لمحاكاة البيئة المادية لهاتف الابن (مثل تغيير شحن البطارية والموقع الجغرافي) وملاحظة استجابة لوحة تحكم الأب فورا.</p>
+            </div>
+
+            <!-- Battery Slider -->
+            <div class="control-group">
+                <div class="stats-display">
+                    <label for="slider-battery">نسبة البطارية:</label>
+                    <span id="lbl-battery">100%</span>
+                </div>
+                <input type="range" id="slider-battery" class="range-slider" min="1" max="100" value="100">
+            </div>
+
+            <!-- Location Slider -->
+            <div class="control-group">
+                <div class="stats-display">
+                    <label for="slider-lat">الموقع الجغرافي (محاكاة):</label>
+                    <span>تغيير الإحداثيات</span>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <div style="flex-grow:1;">
+                        <span style="font-size:10px; color:#9ca3af;">خط العرض:</span>
+                        <input type="range" id="slider-lat" class="range-slider" min="30.0000" max="30.1500" step="0.001" value="30.044">
+                    </div>
+                    <div style="flex-grow:1;">
+                        <span style="font-size:10px; color:#9ca3af;">خط الطول:</span>
+                        <input type="range" id="slider-lng" class="range-slider" min="31.2000" max="31.3500" step="0.001" value="31.235">
+                    </div>
+                </div>
+                <div style="font-size:10px; color:#9ca3af;" id="lbl-coords">
+                    خط العرض: 30.044, خط الطول: 31.235
+                </div>
+            </div>
+
+            <hr style="border:0; border-top:1px solid rgba(255,255,255,0.08);">
+            
+            <div style="font-size:12px; color:#9ca3af;">
+                <p style="margin-bottom:8px; font-weight:700;">صلاحيات المتصفح لتجربة البث الحقيقي:</p>
+                <ul style="padding-right: 20px;">
+                    <li><strong>الكاميرا:</strong> ستستخدم ويب كام الجهاز لبث الفيديو المباشر.</li>
+                    <li><strong>الشاشة:</strong> ستطلب مشاركة نافذة أو شاشة جهازك.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Video and Canvas used for Frame Grabbing -->
+    <video id="hidden-video" autoplay playsinline></video>
+    <canvas id="hidden-canvas" style="display:none;"></canvas>
+
+    <!-- Script Entry -->
+    <script src="simulator.js"></script>
+</body>
+</html>
